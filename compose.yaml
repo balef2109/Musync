@@ -1,0 +1,34 @@
+services:
+  musync:
+    image: node:26-alpine
+    container_name: musync
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "server/src/container.ts"]
+    ports:
+      - "3737:3737"
+    environment:
+      NODE_ENV: production
+      MUSYNC_MUSIC_DIR: /music
+      MUSYNC_DATA_DIR: /data
+      MUSYNC_COMPOSE_FILE: /config/compose.yaml
+      # The NAS user Musync runs as. It needs permission to read your music.
+      PUID: "1026"
+      PGID: "100"
+    volumes:
+      # Change /volume1/music to your music folder.
+      # ":ro" means Musync can only read it. Remove ":ro" to allow Import music.
+      - /volume1/music:/music:ro
+      # Optional: lets people use music from their own NAS profile. The owner matches each person with
+      # a profile under Settings > People, and they pick their folder. To use it, remove the "#" from the next line.
+      # - /volume1/homes:/people
+      - ./app:/app:ro
+      # Lets the owner change the music folder from Import music. It also means Musync can
+      # change this file, so it is off. To allow it, remove the "#" from the next line.
+      # - ./compose.yaml:/config/compose.yaml
+      # Accounts, playlists, edits and covers. Docker manages this storage, because
+      # Synology's shared-folder permissions can stop Musync from writing to a normal folder.
+      - musync-data:/data
+
+volumes:
+  musync-data:

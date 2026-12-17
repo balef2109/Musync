@@ -1,0 +1,12 @@
+.git
+.claude
+node_modules
+dist
+data
+music
+.DS_Store
+**/*.test.ts
+compose.local.yaml
+music-backup
+mockups
+apps

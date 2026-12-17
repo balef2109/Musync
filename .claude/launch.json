@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "musync-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5199",
+        "--strictPort"
+      ],
+      "port": 5199
+    },
+    {
+      "name": "musync-server",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "MUSYNC_HOST=127.0.0.1",
+        "npm",
+        "run",
+        "server"
+      ],
+      "port": 3737
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@musync/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts"
+  },
+  "dependencies": {
+    "@fastify/compress": "^9.4.2",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
+    "@wasm-audio-decoders/flac": "^0.2.12",
+    "fastify": "^5.12.10",
+    "mpg123-decoder": "^1.0.3",
+    "music-metadata": "^13.6.0"
+  }
+}

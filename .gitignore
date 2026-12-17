@@ -22,3 +22,23 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Musync server
+/data
+/music
+/musync-nas.zip
+/compose.local.yaml
+/mockups
+/music-backup
+/nas-backup/
+apps/ios/build/
+xcuserdata/
+
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+/musync-android.apk
+/people
+/reset-code.txt
