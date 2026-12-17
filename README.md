@@ -1,8 +1,10 @@
-# Musync
+<h1 align="center"><img src="docs/images/banner.png" alt="Musync" width="100%"></h1>
 
 Musync is a music player for the songs you own. It runs on your own NAS or computer, streams your files to any browser on your network, and keeps your playlists, ratings and edits in one place. There is no subscription, and your music stays with you.
 
 Made for a Synology NAS, it also runs on a Mac or any computer with Node.js 26. It is still in early testing.
+
+<img src="docs/images/home.png" alt="The Home page, with a song to continue, moods to play and recently added music" width="100%">
 
 ## What it does
 
@@ -12,6 +14,26 @@ Made for a Synology NAS, it also runs on a Mac or any computer with Node.js 26. 
 - **Fix your details:** edit titles, artwork and lyrics, look up missing details, and clean up duplicates and mixed-up names.
 - **Share it at home:** everyone has their own sign-in, favorites and playlists, and can link music from their own NAS profile that only they see in Musync.
 - **Take it with you:** works on phones and tablets, with companion apps for Android, iPhone and iPad, and away from home through Tailscale. The iPhone and iPad app has only been tried in a simulator.
+
+## Take a look
+
+| Songs | Albums |
+| --- | --- |
+| <img src="docs/images/songs.png" alt="The song list with covers, ratings and favorites"> | <img src="docs/images/albums.png" alt="The album covers in the library"> |
+
+**Smart playlists** fill themselves from the rules you choose:
+
+<img src="docs/images/smart-playlist.png" alt="Choosing the rules for a smart playlist" width="100%">
+
+**On your phone:**
+
+<p align="center">
+  <img src="docs/images/phone-home.png" alt="Home on a phone" width="30%">
+  <img src="docs/images/phone-songs.png" alt="The song list on a phone" width="30%">
+  <img src="docs/images/phone-now.png" alt="Now Playing on a phone" width="30%">
+</p>
+
+The artists, songs and covers in these pictures are made up.
 
 ## Install
 
@@ -131,3 +153,11 @@ Run `npm install` and `npm run dev` to start the local app. Run `npm test` for t
 - `server/` holds the Musync server. While developing, run it with `npm run server` and the app with `MUSYNC_SERVER=http://localhost:3737 npm run dev`.
 
 A new library starts empty. **Try sample songs** adds a few SoundHelix tracks.
+
+## Brand
+
+<img src="public/favicon.svg" alt="The Musync logo: sound bars on an orange square" width="72">
+
+- **Logo:** [SVG](public/favicon.svg) and [PNG](public/icon-512.png)
+- **Colors:** orange `#f08053`, ink `#171310` and black `#101010`
+- **Fonts:** [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk) for headings and [DM Sans](https://fonts.google.com/specimen/DM+Sans) for everything else
