@@ -13,7 +13,7 @@ Made for a Synology NAS, it also runs on a Mac or any computer with Node.js 26. 
 - **Build playlists:** by hand, with smart playlists that fill themselves from rules, or from mood mixes on the Home page.
 - **Fix your details:** edit titles, artwork and lyrics, look up missing details, and clean up duplicates and mixed-up names.
 - **Share it at home:** everyone has their own sign-in, favorites and playlists, and can link music from their own NAS profile that only they see in Musync.
-- **Take it with you:** works on phones and tablets, with companion apps for Android, iPhone and iPad, and away from home through Tailscale. The iPhone and iPad app has only been tried in a simulator.
+- **Take it with you:** works on phones and tablets, with companion apps for Android, iPhone and iPad, and away from home through [Tailscale](https://tailscale.com/download). The iPhone and iPad app has only been tried in a simulator.
 
 ## Take a look
 
