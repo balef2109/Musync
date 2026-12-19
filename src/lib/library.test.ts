@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Track } from '../types'
-import { orderTracks, reconcileNasTracks, removeLegacyDemo, replaceIds } from './library'
+import { orderTracks, reconcileNasTracks, removeLegacyDemo, replaceIds, restoreIds } from './library'
 
 const track = (id: string, extra: Partial<Track> = {}): Track => ({ id, title: id, artist: 'A', album: 'B', duration: 1, cover: '', ...extra })
 const ids = (tracks: Track[]) => tracks.map(item => item.id)
@@ -26,5 +26,16 @@ describe('library', () => {
     ], new Set(['3', 'mine']))
     expect(result.favorites).toEqual(['3', 'mine'])
     expect(result.playlists.map(item => [item.name, item.trackIds])).toEqual([['Late night drive', ['3']], ['Focus mode', ['mine']], ['Empty on purpose', []]])
+  })
+})
+
+describe('undoing a removal', () => {
+  it('puts songs back in their old places', () => {
+    expect(restoreIds(['b', 'd'], ['a', 'b', 'c', 'd', 'e'], ['a', 'c', 'e'])).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(restoreIds([], ['a', 'b'], ['a', 'b'])).toEqual(['a', 'b'])
+  })
+  it('keeps changes made since', () => {
+    expect(restoreIds(['c', 'a', 'new'], ['a', 'b', 'c'], ['b'])).toEqual(['c', 'a', 'b', 'new'])
+    expect(restoreIds(['a', 'b'], ['a', 'b'], ['b'])).toEqual(['a', 'b'])
   })
 })

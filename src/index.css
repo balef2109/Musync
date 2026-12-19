@@ -403,7 +403,16 @@ button,a,input,select{touch-action:manipulation}body{-webkit-tap-highlight-color
 
   .player-bar{bottom:var(--tabs);z-index:6;height:var(--player);grid-template-columns:minmax(0,1fr) 46px 46px;grid-template-rows:1fr;gap:0;padding:0 8px 0 12px;background:#1b1918}
   .player-bar.is-empty{display:none}.player-bar :is(.player-center,.player-extras,.transport-controls){display:contents}
-  .mini-progress{display:block;position:absolute;inset:-1px 0 auto;height:2px;background:#38332f}.mini-progress i{display:block;height:100%;background:#ee885b}
+  .mini-progress{display:block;position:absolute;z-index:2;inset:-1px 0 auto;height:2px;background:#38332f;transition:height .15s,top .15s}
+  .mini-progress i{display:block;width:var(--played);height:100%;background:#ee885b;pointer-events:none}
+  /* An invisible grab area, taller than the line, so it is easy to point at or touch. */
+  .mini-seek{position:absolute;left:0;right:0;top:-11px;width:100%;height:24px;margin:0;opacity:0;cursor:pointer;touch-action:none}
+  .mini-seek:disabled{cursor:default}
+  .mini-progress:has(.mini-seek:not(:disabled):is(:hover,:active,:focus-visible)){top:-3px;height:6px}
+  .mini-progress:has(.mini-seek:focus-visible){outline:2px solid #f08053;outline-offset:3px}
+  .mini-progress::after{content:"";position:absolute;top:50%;left:var(--played);width:14px;height:14px;border-radius:50%;background:#ee885b;box-shadow:0 0 0 3px #0008;transform:translate(-50%,-50%) scale(0);transition:transform .15s;pointer-events:none}
+  .mini-progress:has(.mini-seek:not(:disabled):is(:hover,:active,:focus-visible))::after{transform:translate(-50%,-50%) scale(1)}
+  .mini-seek-time{position:absolute;bottom:14px;left:clamp(22px,var(--hover),calc(100% - 22px));padding:3px 7px;border:1px solid #3d3631;border-radius:6px;background:#181716;color:#f4f2ef;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.3;transform:translateX(-50%);pointer-events:none}
   .now-playing{position:relative;grid-area:1/1;align-self:stretch}.now-cover-button,.now-cover{width:42px;height:42px}.now-cover-button::after{content:'';position:absolute;inset:0}.now-meta{flex:1;max-width:none}.now-meta strong{font-size:14px}.now-meta span{font-size:12px}
   .player-bar .play-button{grid-area:1/2;justify-self:center;width:42px;height:42px}.player-bar .next-control{grid-area:1/3}.player-bar .player-control,.player-bar .icon-button{justify-self:center;width:44px;height:48px}
   .player-bar:not(.is-full) :is(.player-heart,.shuffle-control,.previous-control,.repeat-control,.progress-row,.queue-toggle,.player-more-wrap),.volume-control{display:none}
@@ -452,7 +461,11 @@ button,a,input,select{touch-action:manipulation}body{-webkit-tap-highlight-color
 .playlist-row{display:flex;flex:1;align-items:center;gap:14px;min-width:0;padding:8px;border:0;border-radius:10px;background:none;color:#eee8e2;text-align:left;cursor:pointer}
 .playlist-row-cover{display:grid;place-items:center;flex:none;width:56px;height:56px;overflow:hidden;border-radius:8px;background:#252321;color:#aaa29a}.playlist-row-cover.is-favorites{background:#3a2a22;color:#f28b60}.playlist-row-cover img{width:100%;height:100%;object-fit:cover}
 .playlist-row-text{display:grid;gap:4px;min-width:0}.playlist-row-text strong{overflow:hidden;font-size:15px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.playlist-row-text small{color:#99918a;font-size:13px}
-.playlist-rows .icon-button{flex:none;width:44px;height:44px}.playlists-hint{margin:16px 0 0;color:#99918a;font-size:14px}
+.playlist-rows .icon-button{flex:none;width:44px;height:44px}
+/* The Downloads row's switch, in the place other rows have their export button. */
+.row-switch{display:flex;flex:none;align-items:center;justify-content:center;width:56px;height:44px;cursor:pointer}.row-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.row-switch input:checked+.switch-track{background:#e9814f}.row-switch input:checked+.switch-track::after{transform:translateX(16px);background:#fff}
+.row-switch input:focus-visible+.switch-track{outline:2px solid #f08053;outline-offset:2px}.row-switch:has(input:disabled){cursor:default}.row-switch input:is(:disabled,[aria-disabled=true])+.switch-track{opacity:.45}.playlists-hint{margin:16px 0 0;color:#99918a;font-size:14px}
 /* Search suggestions, and the tabs on the results page. */
 .search-suggestions{position:absolute;top:calc(100% + 8px);left:0;right:0;max-width:640px;max-height:min(var(--room,100dvh),100dvh - 76px - 88px - 24px);padding:8px;overflow:hidden auto;overscroll-behavior:contain;border:1px solid #403a35;border-radius:14px;background:#211f1d;color:#eee8e2;box-shadow:0 22px 60px #000c;cursor:default;scrollbar-width:thin;scrollbar-color:#51463e transparent}
 .topbar:has(.search-suggestions){z-index:9}
@@ -491,3 +504,65 @@ button,a,input,select{touch-action:manipulation}body{-webkit-tap-highlight-color
 .review-row input,.settings-toggle input,.removal-choices input{color-scheme:dark}
 .folder-list button[aria-pressed=true]{background:#3a2a22;color:#f5c1a6}.folder-list button>span{flex:1;min-width:0;overflow-wrap:anywhere}.folder-list button small{color:#978e86}.folder-list button:disabled{opacity:.55;cursor:default}.folder-list button:disabled:hover{background:#1b1917}.import-modal>.modal-description{margin:0 0 14px}.folder-empty{margin:0 0 12px;color:#a39b93;font-size:13px}.settings-page section p b{color:#e2dbd4;overflow-wrap:anywhere}
 .topbar-actions .import-button{flex:none;white-space:nowrap}@media(max-width:1050px){.folder-button{width:38px;padding:0}.folder-button span{display:none}}
+
+/* Short messages in the corner. Each shows for 3 seconds (6 with Undo), then fades; useToasts.ts removes it afterwards. */
+.toasts{position:fixed;right:20px;bottom:104px;z-index:71;display:grid;justify-items:end;gap:8px;max-width:min(340px,calc(100vw - 24px));pointer-events:none}
+.toast{display:flex;align-items:center;gap:10px;max-width:100%;padding:10px 14px 10px 12px;border:1px solid #453a33;border-radius:10px;background:#26211e;color:#eee8e2;font-size:13px;line-height:1.4;box-shadow:0 10px 30px #0009;animation:toast-in .18s ease-out,toast-out .4s ease-in 3s forwards}
+.toast>svg{flex:none;color:#b4aaa1}.toast.is-new>svg{color:#f28a5c}.toast>span{display:-webkit-box;min-width:0;overflow:hidden;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}@keyframes toast-out{to{opacity:0}}
+@media(max-width:1240px){.app-shell:has(.app-notice) .toasts{bottom:172px}}
+@media(max-width:760px){.toasts{right:12px;bottom:calc(var(--bottom) + 12px)}.app-shell:has(.app-notice) .toasts{bottom:calc(var(--bottom) + 84px)}}
+@media(prefers-reduced-motion:reduce){.toast{animation:toast-out .4s ease-in 3s forwards}}
+.toast.has-undo{animation-delay:0s,6s;pointer-events:auto}.toast button{flex:none;min-height:32px;margin:-5px -7px -5px 2px;padding:0 9px;border:0;border-radius:6px;background:none;color:#f5ab87;font-weight:600}.toast button:hover{background:#3a2f28;color:#ffc4a5}
+/* Beside the open queue, or above it on a phone, so its songs stay in view. */
+@media(min-width:761px){.app-shell:has(.queue-panel) .toasts{right:calc(min(350px,100vw - 40px) + 32px)}}
+@media(max-width:760px){.toast button{min-height:40px}.app-shell:has(.queue-panel) .toasts{top:calc(var(--top) + 10px);bottom:auto;align-content:start}}
+@media(prefers-reduced-motion:reduce){.toast.has-undo{animation-delay:6s}}
+
+/* The pinned columns stack above their own rows only, so they cannot cover the top bar. */
+.track-table{isolation:isolate}
+/* The actions for selected songs stay under the top bar while the list scrolls. The first shadow fills the gap above. */
+.track-table-wrap>.bulk-actions{position:sticky;top:84px;z-index:3;box-shadow:0 -17px #101010,0 12px 24px #0008}
+.bulk-playlist-menu{max-height:min(420px,60dvh);overflow-y:auto}
+@media(max-width:760px){
+  .track-table-wrap>.bulk-actions{top:calc(var(--top) + 6px);flex-wrap:nowrap;padding:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;box-shadow:0 -15px #101010,0 12px 24px #0008}.bulk-actions::-webkit-scrollbar{display:none}
+  .bulk-actions>*{flex:none}.bulk-actions>span{order:-2;margin:0 0 0 4px}.bulk-actions>.bulk-clear{order:-1;min-height:40px;padding:0 10px}.bulk-actions .secondary-button{height:40px;padding:0 12px}
+  .track-table-head .column-config-menu{max-height:calc(100dvh - var(--top) - var(--bottom) - 90px)}
+  .bulk-playlist-menu{position:fixed;inset:auto 10px calc(var(--bottom) + 8px);width:auto;max-height:calc(100dvh - var(--top) - var(--bottom) - 90px)}.bulk-playlist-menu button{min-height:44px;font-size:14px}
+}
+
+/* Downloads: the switch for this phone, and each song's state. */
+.downloads-bar{display:flex;align-items:center;gap:10px;margin:-6px 0 18px;padding:12px 14px;border:1px solid #36302b;border-radius:10px;background:#1b1917}
+.downloads-bar.is-note{color:#a39a92;font-size:13px;line-height:1.5}.downloads-bar.is-note svg{flex:none;color:#e9875b}
+.downloads-switch{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.downloads-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch-track{position:relative;flex:none;width:38px;height:22px;border-radius:11px;background:#3a3530;transition:background .15s}.switch-track::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#cfc7bf;transition:transform .15s}
+.downloads-switch input:checked+.switch-track{background:#e9814f}.downloads-switch input:checked+.switch-track::after{transform:translateX(16px);background:#fff}
+.downloads-switch input:focus-visible+.switch-track{outline:2px solid #f08053;outline-offset:2px}.downloads-switch input:disabled+.switch-track{opacity:.5}
+.downloads-switch strong{display:block;font-size:14px;font-weight:600}.downloads-switch small{display:block;margin-top:2px;color:#a39a92;font-size:12px}
+.download-mark{display:grid;flex:none;place-items:center;margin-left:auto;padding-left:6px;color:#8d857e}.download-mark.is-saved{color:#ee8a5c}.download-mark.is-failed{color:#e6977f}.download-mark.is-saving svg{animation:slowspin 1.2s linear infinite}
+@media(prefers-reduced-motion:reduce){.download-mark.is-saving svg{animation:none}}
+
+/* Album art that takes a pasted image. It is editable only so browsers offer Paste; nothing else changes it. */
+.pasteable-art{position:relative;flex:none;border-radius:8px;line-height:0}.pasteable-art img{user-select:none;-webkit-user-drag:none}
+.pasteable-art-layer{position:absolute;inset:0;z-index:1;overflow:hidden;border-radius:inherit;color:transparent;caret-color:transparent;outline:none;cursor:default}
+.pasteable-art-layer:focus-visible{outline:2px solid #f08053;outline-offset:2px}
+.album-image-preview .pasteable-art,.artist-image-preview .pasteable-art{width:100%;height:100%;border-radius:inherit}.artist-image-preview .pasteable-art{display:grid;place-items:center;line-height:normal}.artist-image-preview .pasteable-art img{width:100%;height:100%;object-fit:cover}
+.pasteable-art-message{position:absolute;z-index:2;pointer-events:none;right:0;bottom:0;left:0;padding:5px 6px;border-radius:0 0 8px 8px;background:#000c;color:#f2ded3;font-size:11px;line-height:1.3;text-align:center;user-select:none}
+
+/* The sidebar's Downloads switch is always shown, so its state can be seen at a glance. */
+.side-switch{position:absolute;top:0;right:2px;width:44px;height:100%}.side-switch .switch-track{width:30px;height:18px}.side-switch .switch-track::after{top:3px;left:3px;width:12px;height:12px}.side-switch input:checked+.switch-track::after{transform:translateX(12px)}
+.playlist-item.has-switch .playlist-link,.sidebar .playlist-flyout .playlist-item.has-switch .playlist-link{padding-right:50px}
+
+/* Room between a confirmation's question and its explanation. */
+.delete-confirm-modal .modal-description{margin-top:8px}
+
+/* Offline: an orange banner stays at the top, and songs that can't play are faded. */
+.offline-banner{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;min-height:34px;padding:7px 42px;background:#e9814f;color:#1a0f09;font-size:13px;line-height:1.35}
+.offline-banner svg{flex:none}.offline-banner strong{flex:none;font-weight:700}.offline-banner span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-shell.is-offline{--offline:34px}.app-shell.is-offline .topbar{top:var(--offline)}
+.app-shell.is-offline .track-table-wrap>.bulk-actions{top:calc(84px + var(--offline))}
+.is-unavailable{opacity:.4}.is-unavailable:hover{opacity:.55}.is-unavailable img{filter:grayscale(1)}
+.offline-short{display:none}
+@media(max-width:1050px){.offline-banner{padding:7px 25px}}
+@media(max-width:760px){.offline-banner{padding:7px 15px;font-size:12px}.offline-long{display:none}.offline-short{display:inline}.offline-banner strong::after{content:' ·';font-weight:400}.app-shell.is-offline .track-table-wrap>.bulk-actions{top:calc(var(--top) + 6px + var(--offline))}}

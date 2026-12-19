@@ -14,6 +14,12 @@ import kotlinx.coroutines.MainScope
 
 class MusyncApp : Application() {
     val connection by lazy { Connection(this, MainScope()) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Lets a computer inspect the page in test builds only.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+    }
 }
 
 class MainActivity : ComponentActivity() {

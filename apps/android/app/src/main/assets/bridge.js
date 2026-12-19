@@ -22,8 +22,20 @@
     setActionHandler(action, handler) { handlers[action] = handler },
     setPositionState(state) { send({ type: 'position', duration: state?.duration ?? 0, position: state?.position ?? 0 }) },
   } })
+  // Songs kept on the phone for listening with no connection. The page listens for news of them.
+  const listeners = new Set()
+  let lastStatus = null
+  window.musyncDownloads = {
+    send,
+    listen(listener) {
+      listeners.add(listener)
+      if (lastStatus) listener(lastStatus)
+      return () => listeners.delete(listener)
+    },
+  }
   app.onmessage = event => {
     const details = JSON.parse(event.data)
+    if (details.type === 'downloads-status') { lastStatus = details; listeners.forEach(listener => listener(details)); return }
     handlers[details.action]?.(details)
   }
 

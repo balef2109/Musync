@@ -1,7 +1,8 @@
 import { useRef, useState, type CSSProperties } from 'react'
-import { AudioLines, Disc3, Download, FileUp, HardDrive, Heart, Home, LibraryBig, ListFilter, ListMusic, Mic, Music2, Plus, Settings, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, AudioLines, Disc3, Download, FileUp, HardDrive, Heart, Home, LibraryBig, ListFilter, ListMusic, Mic, Music2, Plus, Settings, Trash2 } from 'lucide-react'
 import { useDismiss } from '../hooks/useDismiss'
 import { isPhoneSize } from '../lib/phone'
+import { isDownloads } from '../lib/downloads'
 import type { Playlist } from '../types'
 
 const navItems = [
@@ -32,9 +33,11 @@ type SidebarProps = {
   onImportPlaylist: (file: File | undefined) => void
   onExportPlaylist: (id: string) => void
   onDeletePlaylist: (playlist: Playlist) => void
+  /** Saves Downloads on this phone. Greyed out where songs can't be saved. */
+  downloadsSwitch: { on: boolean; unavailable: boolean; disabled: boolean; note: string; onChange: (on: boolean) => void }
 }
 
-export function Sidebar({ collapsed, onToggleCollapsed, activeNav, activePlaylist, playlists, favoriteCount, libraryStatus, accountName, onOpenSettings, onNavigate, onOpenPlaylist, onCreatePlaylist, onImportPlaylist, onExportPlaylist, onDeletePlaylist }: SidebarProps) {
+export function Sidebar({ collapsed, onToggleCollapsed, activeNav, activePlaylist, playlists, favoriteCount, libraryStatus, accountName, onOpenSettings, onNavigate, onOpenPlaylist, onCreatePlaylist, onImportPlaylist, onExportPlaylist, onDeletePlaylist, downloadsSwitch }: SidebarProps) {
   const playlistInputRef = useRef<HTMLInputElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   /** Where the collapsed sidebar's playlist menu opens, or null while it is closed. */
@@ -43,7 +46,8 @@ export function Sidebar({ collapsed, onToggleCollapsed, activeNav, activePlaylis
   useDismiss(menuTop !== null, '.playlist-flyout, .playlist-menu-button, .delete-confirm-backdrop', byEscape => { closeMenu(); if (byEscape) menuButtonRef.current?.focus() })
   const playlistActions = <div className="sidebar-playlist-actions"><button className="icon-button tiny" onClick={() => { closeMenu(); playlistInputRef.current?.click() }} aria-label="Import playlist" title="Import playlist"><FileUp size={15} /></button><button className="icon-button tiny" onClick={() => { closeMenu(); onCreatePlaylist() }} aria-label="Create playlist" title="Create playlist"><Plus size={16} /></button></div>
   const playlistItems = <>
-        {playlists.map(playlist => <div className="playlist-item" key={playlist.id}><button className={`nav-item playlist-link ${activeNav === 'Playlist' && activePlaylist === playlist.id ? 'active' : ''}`} onClick={() => { closeMenu(); onOpenPlaylist(playlist.id) }} aria-label={playlist.name} title={playlist.rules ? `${playlist.name} (smart playlist)` : playlist.name}>{playlist.rules ? <ListFilter size={18}/> : <ListMusic size={18}/>}<span>{playlist.name}</span></button><div className="playlist-item-actions"><button className="icon-button tiny" onClick={() => onExportPlaylist(playlist.id)} aria-label={`Export ${playlist.name}`} title="Export playlist"><Download size={13}/></button><button className="icon-button tiny playlist-delete" onClick={() => onDeletePlaylist(playlist)} aria-label={`Delete ${playlist.name}`} title="Delete playlist"><Trash2 size={13}/></button></div></div>)}
+        {playlists.map(playlist => <div className={`playlist-item ${isDownloads(playlist) ? 'has-switch' : ''}`} key={playlist.id}><button className={`nav-item playlist-link ${activeNav === 'Playlist' && activePlaylist === playlist.id ? 'active' : ''}`} onClick={() => { closeMenu(); onOpenPlaylist(playlist.id) }} aria-label={playlist.name} title={playlist.rules ? `${playlist.name} (smart playlist)` : playlist.name}>{isDownloads(playlist) ? <ArrowDownToLine size={18}/> : playlist.rules ? <ListFilter size={18}/> : <ListMusic size={18}/>}<span>{playlist.name}</span></button>{isDownloads(playlist) ? <label className="row-switch side-switch" title={downloadsSwitch.note}><input type="checkbox" role="switch" checked={downloadsSwitch.on} disabled={downloadsSwitch.disabled} aria-disabled={downloadsSwitch.unavailable || undefined} onChange={event => downloadsSwitch.onChange(event.target.checked)} aria-label="Save Downloads on this phone" aria-description={downloadsSwitch.note}/><span className="switch-track" aria-hidden="true"/></label>
+          : <div className="playlist-item-actions"><button className="icon-button tiny" onClick={() => onExportPlaylist(playlist.id)} aria-label={`Export ${playlist.name}`} title="Export playlist"><Download size={13}/></button>{!isDownloads(playlist) && <button className="icon-button tiny playlist-delete" onClick={() => onDeletePlaylist(playlist)} aria-label={`Delete ${playlist.name}`} title="Delete playlist"><Trash2 size={13}/></button>}</div>}</div>)}
         {playlists.length === 0 && <p className="empty-side">No playlists yet</p>}
   </>
   return (

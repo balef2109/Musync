@@ -26,7 +26,7 @@ class Connection(context: Context, private val scope: CoroutineScope) {
     var current by mutableStateOf<String?>(null); private set
     var showsServer by mutableStateOf(false)
 
-    val player = Player(context, scope)
+    val player = Player(context, scope, Downloads(context, scope))
     private var isRechecking = false
 
     private var signIn: String?
@@ -50,7 +50,14 @@ class Connection(context: Context, private val scope: CoroutineScope) {
     private suspend fun openPage() {
         val server = server ?: run { screen = Screen.Connect; return }
         if (screen != Screen.Open) screen = Screen.Opening
-        val address = bestAddress(server) ?: run { screen = Screen.Unreachable; return }
+        player.downloads.serverId = server.id
+        val address = bestAddress(server) ?: run {
+            // With songs saved, the kept copy of the page opens instead.
+            val saved = player.downloads.address
+            if (saved != null && player.downloads.canOpenOffline(server.id)) { current = null; screen = Screen.Open; player.load(saved, signIn, offline = true) }
+            else screen = Screen.Unreachable
+            return
+        }
         current = address
         // First, so that a page that fails to load can still change it.
         screen = Screen.Open
@@ -64,6 +71,11 @@ class Connection(context: Context, private val scope: CoroutineScope) {
         if (isRechecking || screen !in listOf(Screen.Open, Screen.Unreachable)) return
         isRechecking = true
         try {
+            if (player.isOffline) {
+                // Back online, open the real page, but not in the middle of a song.
+                if (!Playback.isPlaying && bestAddress(server) != null) openPage()
+                return
+            }
             if (screen == Screen.Open && current != null) {
                 repeat(2) { attempt ->
                     if (Api.status(current)?.serverId == server.id) return

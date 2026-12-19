@@ -3,6 +3,7 @@ import { Disc3, Download, Heart, ListMusic, ListPlus, MoreHorizontal, Music2, Pa
 import { useDismiss } from '../hooks/useDismiss'
 import type { Player } from '../hooks/usePlayback'
 import { formatTime } from '../lib/format'
+import { MiniSeek } from './MiniSeek'
 import type { Playlist, Track } from '../types'
 
 type PlayerBarProps = {
@@ -32,7 +33,7 @@ export function PlayerBar({ player, isFull, isFavorite, playlists, showQueue, on
   useDismiss(showPlayerMenu, '.player-more-wrap', () => { setShowPlayerMenu(false); setShowPlayerPlaylistMenu(false) })
   return (
     <footer className={`player-bar ${isFull ? 'is-full' : ''} ${currentTrack ? '' : 'is-empty'}`}>
-      <div className="mini-progress" aria-hidden="true"><i style={{ width: `${duration ? progress / duration * 100 : 0}%` }}/></div>
+      <MiniSeek progress={progress} duration={duration} onSeek={player.seek}/>
       <div className="now-playing">
         {currentTrack && <><button className="now-cover-button" onClick={() => onOpenNowPlaying()} aria-label="Open Now Playing" title="Open Now Playing"><img className="now-cover" src={currentTrack.cover} alt=""/></button><div className="now-meta"><strong>{currentTrack.title}</strong><span>{currentTrack.artist}</span></div><button className={`player-heart ${isFavorite ? 'liked' : ''}`} onClick={() => onFavorite(currentTrack.id)} aria-label="Favorite" title="Favorite"><Heart size={17} fill={isFavorite ? 'currentColor' : 'none'}/></button></>}
       </div>

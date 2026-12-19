@@ -6,6 +6,7 @@ import { hasTimes, hideTimes, restoreTimes } from '../lib/lyrics'
 import { blobAsDataUrl, getTrackAudioType, getTrackFileName } from '../lib/files'
 import { findAlbumMetadata, findMetadataMatch, type MetadataMatch } from '../lib/metadata'
 import type { Track } from '../types'
+import { PasteableArtwork } from './PasteableArtwork'
 import { LyricsSearch } from './LyricsSearch'
 
 const TABS = ['Basics', 'Details', 'Lyrics'] as const
@@ -118,7 +119,7 @@ export function SongEditor({ track, onClose, onSave, onDownload }: SongEditorPro
         <div className="track-editor-columns">
           <section className="current-track-panel">
             <div className="editor-pane-title">{songEditTab === 'Basics' ? 'CURRENT ALBUM ART & TAGS' : `CURRENT ${songEditTab.toUpperCase()}`}</div>
-            {songEditTab === 'Basics' && <><div className="current-art-row"><img className="current-art-preview" src={editDraft.cover} alt="Current album artwork"/><div className="current-art-actions"><button className="secondary-button" onClick={() => coverInputRef.current?.click()}><Upload size={14}/> Upload artwork</button><input ref={coverInputRef} type="file" accept="image/*" hidden onChange={async event => { const file = event.target.files?.[0]; if (file) { setCover(await blobAsDataUrl(file)) } event.target.value = '' }}/><button className="text-button artwork-revert-link" onClick={revertTrackArtwork} disabled={editDraft.cover === track.cover}>Revert artwork</button></div></div><div className="current-meta-title">CURRENT TAGS</div></>}
+            {songEditTab === 'Basics' && <><div className="current-art-row"><PasteableArtwork className="current-art-preview" src={editDraft.cover} alt="Current album artwork" onImage={setCover}/><div className="current-art-actions"><button className="secondary-button" onClick={() => coverInputRef.current?.click()}><Upload size={14}/> Upload artwork</button><input ref={coverInputRef} type="file" accept="image/*" hidden onChange={async event => { const file = event.target.files?.[0]; if (file) { setCover(await blobAsDataUrl(file)) } event.target.value = '' }}/><button className="text-button artwork-revert-link" onClick={revertTrackArtwork} disabled={editDraft.cover === track.cover}>Revert artwork</button></div></div><div className="current-meta-title">CURRENT TAGS</div></>}
             <div className="current-meta-grid">
               {songEditTab === 'Basics' && <>
               <label className="metadata-input-field" data-updated={acceptedMetadataFields.includes('title')}>Song title<input className="modal-input" value={editDraft.title} onChange={event => setEditDraft(current => ({ ...current, title: event.target.value }))}/></label>

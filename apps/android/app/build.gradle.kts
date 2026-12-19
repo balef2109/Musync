@@ -11,8 +11,8 @@ android {
         minSdk = 29
         // 37 asks people for permission before an app may reach their home network. Move up together with that question.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
     buildFeatures { compose = true }
     buildTypes {

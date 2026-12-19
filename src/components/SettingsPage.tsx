@@ -10,6 +10,8 @@ import { api, errorMessage } from '../lib/server'
 import type { LibraryStatus, ServerUser } from '../types'
 
 type SettingsPageProps = {
+  /** Only in the Android app. */
+  downloads?: { mobileData: boolean; onChange: (on: boolean) => void }
   user: ServerUser
   status: LibraryStatus | null
   hiddenCount: number
@@ -47,7 +49,7 @@ function RecoveryKeySettings() {
   </section>
 }
 
-export function SettingsPage({ user, status, hiddenCount, onScan, onChangeSettings, onRestoreHidden, onOpenCleanup, onChooseFolder, onFolderUnlinked, onSignOut, onMessage }: SettingsPageProps) {
+export function SettingsPage({ downloads, user, status, hiddenCount, onScan, onChangeSettings, onRestoreHidden, onOpenCleanup, onChooseFolder, onFolderUnlinked, onSignOut, onMessage }: SettingsPageProps) {
   const [passwords, setPasswords] = useState({ current: '', next: '' })
 
   const run = async (action: () => Promise<unknown>, success = '') => {
@@ -65,6 +67,7 @@ export function SettingsPage({ user, status, hiddenCount, onScan, onChangeSettin
     {isPhoneApp && <section><h2>This app</h2>
       <p>Add an address for listening away from home, or connect to another server.</p>
       <div className="settings-actions"><a className="secondary-button" href={PHONE_APP_SERVER}><Server size={14}/> Server settings</a></div>
+      {downloads && <label className="settings-toggle"><input type="checkbox" checked={downloads.mobileData} onChange={event => downloads.onChange(event.target.checked)}/><span><strong>Save downloads on mobile data</strong><small>When this is off, songs in Downloads are only saved on Wi-Fi.</small></span></label>}
     </section>}
 
     <section><h2>Library</h2>

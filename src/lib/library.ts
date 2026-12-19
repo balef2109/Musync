@@ -38,6 +38,18 @@ export function moveId(ids: string[], sourceId: string, targetId: string, placeA
   return moved
 }
 
+/** Undo a removal: put songs back where they were, and keep every change made since. */
+export function restoreIds(current: string[], before: string[], removed: string[]) {
+  const returning = new Set(removed)
+  const restored = [...current]
+  before.forEach((id, index) => {
+    if (!returning.has(id) || restored.includes(id)) return
+    const previous = before.slice(0, index).findLast(other => restored.includes(other))
+    restored.splice(previous === undefined ? 0 : restored.indexOf(previous) + 1, 0, id)
+  })
+  return restored
+}
+
 export type TrackOrder = { by: 'asGiven' } | { by: 'added' } | { by: 'album' } | { by: SortField; direction: SortDirection }
 
 export function orderTracks(tracks: Track[], order: TrackOrder): Track[] {

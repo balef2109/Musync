@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Clock3, Columns3, Heart, ListMinus, ListMusic, ListPlus, Pause, Play, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Clock3, Columns3, LoaderCircle, Heart, ListMinus, ListMusic, ListPlus, Pause, Play, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { useDismiss } from '../hooks/useDismiss'
 import { formatTime, metaColumnLabels } from '../lib/format'
+import type { DownloadMark } from '../lib/downloads'
 import type { EditableField, MetaColumn, Playlist, SortDirection, SortField, Track } from '../types'
 import { EditableCell } from './EditableCell'
 import { SongMenu } from './SongMenu'
@@ -45,6 +46,10 @@ export type TableProps = {
   onCreatePlaylistSelected: (ids: string[]) => void
   onUploadSelected?: (ids: string[]) => void
   removeLabel?: string
+  /** In Downloads, whether each song is on this phone yet. */
+  downloadMark?: (id: string) => DownloadMark | null
+  /** Songs that can't play right now, such as ones not saved on the phone while offline. They are shown faded. */
+  isUnavailable?: (id: string) => boolean
   metadataScanning: boolean
   metadataScanStatus: string
   onScanMissingMetadata?: (ids: string[]) => void
@@ -92,6 +97,8 @@ export function TrackTable({
   onCreatePlaylistSelected,
   onUploadSelected,
   removeLabel = 'Delete',
+  downloadMark,
+  isUnavailable,
   metadataScanning,
   metadataScanStatus,
   onScanMissingMetadata,
@@ -208,7 +215,7 @@ export function TrackTable({
       {shownTracks.map((track, index) => (
         <div
           ref={element => { if (element) rowElementsRef.current.set(track.id, element); else rowElementsRef.current.delete(track.id) }}
-          className={`track-row ${currentId === track.id ? 'is-current' : ''} ${selected.has(track.id) ? 'is-selected' : ''} ${draggedTrackId === track.id ? 'is-dragging' : ''} ${dragTargetId === track.id ? 'is-drop-target' : ''}`}
+          className={`track-row ${currentId === track.id ? 'is-current' : ''} ${selected.has(track.id) ? 'is-selected' : ''} ${draggedTrackId === track.id ? 'is-dragging' : ''} ${dragTargetId === track.id ? 'is-drop-target' : ''} ${isUnavailable?.(track.id) ? 'is-unavailable' : ''}`}
           style={{gridTemplateColumns: gridColumns, minWidth: `${694 + customColumns.length * 100}px`}}
           key={track.id}
           draggable={preserveOrder}
@@ -230,6 +237,7 @@ export function TrackTable({
           <div className="track-title-cell">
             <button type="button" className="track-cover-wrap" onClick={() => onPlay(track)} aria-label={`Play ${track.title}`} title={`Play ${track.title}`}><img src={track.cover} alt="" loading="lazy"/><span className="track-cover-play" aria-hidden="true">{currentId === track.id && isPlaying ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}</span></button>
             <span className="track-title-text"><EditableCell value={track.title} field="title" suggestions={() => suggestionsFor('title')} onCommit={commit(track, 'title')}/><small className="track-title-artist">{track.artist}</small></span>
+            {downloadMark && <DownloadIcon mark={downloadMark(track.id)}/>}
           </div>
 
           <span className="track-artist"><EditableCell value={track.artist} field="artist" suggestions={() => suggestionsFor('artist')} onCommit={commit(track, 'artist')}/></span>
@@ -256,4 +264,11 @@ export function TrackTable({
       </div>
     </div>
   )
+}
+
+const downloadLabels = { saved: 'Saved on this phone', saving: 'Saving now', waiting: 'Waiting to be saved', failed: 'Could not be saved' }
+function DownloadIcon({ mark }: { mark: DownloadMark | null }) {
+  if (!mark) return null
+  const Icon = { saved: CircleCheck, saving: LoaderCircle, waiting: Clock3, failed: CircleAlert }[mark]
+  return <span className={`download-mark is-${mark}`} role="img" aria-label={downloadLabels[mark]} title={downloadLabels[mark]}><Icon size={14}/></span>
 }

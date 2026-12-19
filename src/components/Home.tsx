@@ -8,6 +8,8 @@ import { useDismiss } from '../hooks/useDismiss'
 import { SongMenu, type SongMenuProps } from './SongMenu'
 
 type HomeProps = {
+  /** Songs that can't play right now. They are shown faded. */
+  isUnavailable: (id: string) => boolean
   tracks: Track[]
   player: Player
   recentTracks: Track[]
@@ -37,18 +39,18 @@ const onePerCover = (tracks: Track[]) => {
   return tracks.filter(track => { const key = `${track.cover}|${track.album}`; return !covers.has(key) && covers.add(key) })
 }
 
-function Shelf({ title, action, songs, context, player, empty }: { title: string; action?: ReactNode; songs: Track[]; context: Track[]; player: Player; empty?: string }) {
+function Shelf({ title, action, songs, context, player, empty, isUnavailable }: { title: string; action?: ReactNode; songs: Track[]; context: Track[]; player: Player; empty?: string; isUnavailable: (id: string) => boolean }) {
   return <section className="home-section">
     <div className="home-heading"><h2>{title}</h2>{action}</div>
     {songs.length ? <div className="home-shelf">{songs.slice(0, SHELF_SIZE).map(track => {
       const playing = player.isPlaying && player.currentId === track.id
-      return <button key={track.id} className="album-card" onClick={() => player.playTrack(track, context)} aria-label={`${playing ? 'Pause' : 'Play'} ${track.title} by ${track.artist}`}><div className="cover-wrap"><img src={track.cover} alt="" loading="lazy"/><span className="cover-play">{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}</span></div><strong title={track.title}>{track.title}</strong><span>{track.artist}</span></button>
+      return <button key={track.id} className={`album-card ${isUnavailable(track.id) ? 'is-unavailable' : ''}`} onClick={() => player.playTrack(track, context)} aria-label={`${playing ? 'Pause' : 'Play'} ${track.title} by ${track.artist}`}><div className="cover-wrap"><img src={track.cover} alt="" loading="lazy"/><span className="cover-play">{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}</span></div><strong title={track.title}>{track.title}</strong><span>{track.artist}</span></button>
     })}</div> : <p className="home-category-empty">{empty}</p>}
   </section>
 }
 
 /** Where listening left off, then moods and rows of songs to start from. */
-export function Home({ tracks, player, recentTracks, mostPlayedTracks, category, categoryTracks, season, moodMixes, measuring, onSelectCategory, onPlayMood, onGoToAlbum, onGoToArtist, onShowLastAdded, songMenu, favorites, onFavorite }: HomeProps) {
+export function Home({ tracks, player, isUnavailable, recentTracks, mostPlayedTracks, category, categoryTracks, season, moodMixes, measuring, onSelectCategory, onPlayMood, onGoToAlbum, onGoToArtist, onShowLastAdded, songMenu, favorites, onFavorite }: HomeProps) {
   const openMenu = songMenu.menuTrack ?? songMenu.playlistTarget
   useDismiss(openMenu !== null, '.menu-open .more-wrap', byEscape => {
     if (byEscape) document.querySelector<HTMLElement>('.menu-open .more-wrap>button')?.focus()
@@ -74,7 +76,7 @@ export function Home({ tracks, player, recentTracks, mostPlayedTracks, category,
           <div className="home-featured-actions"><button className="primary-button" onClick={player.toggle}>{isPlaying ? <Pause size={16} fill="currentColor"/> : <Play size={16} fill="currentColor"/>} {isPlaying ? 'Pause' : 'Play'}</button><button className="secondary-button" onClick={() => player.shuffleAll(tracks)}><Shuffle size={15}/> Shuffle all</button></div>
         </div>
       </section>
-      {quick.length > 0 && <section className="home-quick" aria-label="Recent songs">{quick.map(track => <div key={track.id} className={`home-quick-item ${openMenu === track.id ? 'menu-open' : ''}`}><button className="home-quick-play" onClick={() => player.playTrack(track, quick)} aria-label={`Play ${track.title} by ${track.artist}`}><span className="home-quick-cover"><img src={track.cover} alt=""/><Play size={17} fill="currentColor"/></span><span className="home-quick-text"><strong title={track.title}>{track.title}</strong><small>{track.artist}</small></span></button><SongMenu track={track} {...songMenu} verticalDots isFavorite={favorites.includes(track.id)} onFavorite={onFavorite}/></div>)}</section>}
+      {quick.length > 0 && <section className="home-quick" aria-label="Recent songs">{quick.map(track => <div key={track.id} className={`home-quick-item ${openMenu === track.id ? 'menu-open' : ''} ${isUnavailable(track.id) ? 'is-unavailable' : ''}`}><button className="home-quick-play" onClick={() => player.playTrack(track, quick)} aria-label={`Play ${track.title} by ${track.artist}`}><span className="home-quick-cover"><img src={track.cover} alt=""/><Play size={17} fill="currentColor"/></span><span className="home-quick-text"><strong title={track.title}>{track.title}</strong><small>{track.artist}</small></span></button><SongMenu track={track} {...songMenu} verticalDots isFavorite={favorites.includes(track.id)} onFavorite={onFavorite}/></div>)}</section>}
     </div>
 
     {(moods.length > 0 || measuring > 0) && <section className="home-section">
@@ -85,9 +87,9 @@ export function Home({ tracks, player, recentTracks, mostPlayedTracks, category,
       })}</div>
     </section>}
 
-    <Shelf title="Recently added" songs={onePerCover(lastAdded)} context={lastAdded} player={player} action={<button className="text-button" onClick={onShowLastAdded}>Show all</button>}/>
-    {mostPlayedTracks.length > 0 && <Shelf title="Most played" songs={mostPlayedTracks} context={mostPlayedTracks} player={player}/>}
-    <Shelf title={category === 'Old favorites' && season ? `Old favorites from ${season}` : category} songs={categoryTracks} context={categoryTracks} player={player}
+    <Shelf isUnavailable={isUnavailable} title="Recently added" songs={onePerCover(lastAdded)} context={lastAdded} player={player} action={<button className="text-button" onClick={onShowLastAdded}>Show all</button>}/>
+    {mostPlayedTracks.length > 0 && <Shelf isUnavailable={isUnavailable} title="Most played" songs={mostPlayedTracks} context={mostPlayedTracks} player={player}/>}
+    <Shelf isUnavailable={isUnavailable} title={category === 'Old favorites' && season ? `Old favorites from ${season}` : category} songs={categoryTracks} context={categoryTracks} player={player}
       empty={category === 'Most skipped' ? 'Songs you skip while playing will show here.' : 'Each month, your top songs from a past season show here. Seasons must be at least two months old.'}
       action={<span className="home-category-select-wrap"><select className="home-category-select" aria-label="Choose what this row shows" value={category} onChange={event => onSelectCategory(event.target.value as HomeCategory)}>{homeCategories.map(option => <option key={option}>{option}</option>)}</select></span>}/>
   </div>

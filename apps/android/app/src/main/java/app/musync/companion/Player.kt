@@ -16,6 +16,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -36,7 +37,7 @@ import kotlin.coroutines.resume
 
 /** The Musync page, with what a browser would otherwise provide: sign-in, questions, files and background sound.
  *  It belongs to the app and not to a screen, so the music outlives the window. */
-class Player(private val app: Context, scope: CoroutineScope) {
+class Player(private val app: Context, scope: CoroutineScope, val downloads: Downloads) {
     var onSignInChanged: (String?) -> Unit = {}
     var onFailed: () -> Unit = {}
     var onOpenServer: () -> Unit = {}
@@ -52,17 +53,23 @@ class Player(private val app: Context, scope: CoroutineScope) {
     private var hasFailed = false
     private var page: JavaScriptReplyProxy? = null
     private var installed: ScriptHandler? = null
+    /** The page is the copy kept for listening with no connection. */
+    @Volatile var isOffline = false; private set
 
     var webView by mutableStateOf(makeWebView()); private set
 
-    init { Playback.onAction = { action, seconds -> act(action, seconds) } }
+    init {
+        Playback.onAction = { action, seconds -> act(action, seconds) }
+        downloads.onStatus = { status -> page?.postMessage(status.toString()) }
+    }
 
     /** Windows such as a question or a list of choices need the screen they open on. */
     fun attach(activity: Activity) { context.baseContext = activity }
     fun detach(activity: Activity) { if (context.baseContext === activity) context.baseContext = app; saveSignIn() }
 
-    suspend fun load(address: String, token: String?) {
+    suspend fun load(address: String, token: String?, offline: Boolean = false) {
         this.address = address
+        isOffline = offline
         hasLoaded = false
         hasFailed = false
         Playback.reset()
@@ -73,6 +80,8 @@ class Player(private val app: Context, scope: CoroutineScope) {
     }
 
     fun clear() {
+        downloads.clear()
+        isOffline = false
         address = null
         hasLoaded = false
         Playback.reset()
@@ -113,6 +122,7 @@ class Player(private val app: Context, scope: CoroutineScope) {
             type == "state" -> Playback.setPlaying(app, message.getBoolean("playing"))
             type == "position" -> Playback.setPosition((message.getDouble("position") * 1000).toLong(), (message.getDouble("duration") * 1000).toLong())
             type.startsWith("file-") -> files.receive(message)
+            type.startsWith("downloads-") -> downloads.receive(message, address.takeUnless { isOffline })
         }
     }
 
@@ -150,6 +160,9 @@ class Player(private val app: Context, scope: CoroutineScope) {
     }
 
     private inner class Pages : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (isMusync(request.url)) downloads.intercept(request, isOffline) else null
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             if (isMusync(url)) return false

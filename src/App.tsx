@@ -1,11 +1,12 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ListFilter, Music2, Pencil, Play, Shuffle, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDownToLine, ListFilter, Music2, Pencil, Play, Shuffle, Trash2, Upload, WifiOff, X } from 'lucide-react'
 import './index.css'
 import { AlbumArtworkModal } from './components/AlbumArtworkModal'
 import { ArtistImageModal } from './components/ArtistImageModal'
 import { CleanupPage } from './components/CleanupPage'
 import { ConnectNasModal } from './components/ConnectNasModal'
 import { ConfirmModal } from './components/ConfirmModal'
+import { DownloadsBar } from './components/DownloadsBar'
 import { DeleteSongsModal, type RemovalKind } from './components/DeleteSongsModal'
 import { FilterChips } from './components/FilterPanel'
 import { Home } from './components/Home'
@@ -22,18 +23,23 @@ import { SearchTabs, type SearchTab } from './components/SearchTabs'
 import { SettingsPage } from './components/SettingsPage'
 import { SmartPlaylistModal } from './components/SmartPlaylistModal'
 import { SongEditor } from './components/SongEditor'
+import { Toasts } from './components/Toasts'
 import { TopBar } from './components/TopBar'
 import { TrackTable } from './components/TrackTable'
 import { Welcome } from './components/Welcome'
 import { useArtistImages } from './hooks/useArtistImages'
+import { useToasts } from './hooks/useToasts'
+import { useDownloads } from './hooks/useDownloads'
+import { DOWNLOADS_ID, downloadsFirst, isDownloads, markFor, downloadSummary, formatSize } from './lib/downloads'
+import { addedMessage, playsNextMessage, removedMessage, skippedMessage, stoppedMessage } from './lib/messages'
 import { useListening } from './hooks/useListening'
-import { useBackButton } from './hooks/useBackButton'
+import { savedView, useBackButton } from './hooks/useBackButton'
 import { usePlayback } from './hooks/usePlayback'
 import { useServerSync } from './hooks/useServerSync'
 import { changedTags, type SongDraft } from './lib/draft'
 import { getAudioDuration, isMp3 } from './lib/files'
 import { metaColumnLabels } from './lib/format'
-import { covers, createSampleTracks, moveId, orderTracks, ratingOf, reconcileNasTracks, removeLegacyDemo, replaceIds, type TrackOrder } from './lib/library'
+import { covers, createSampleTracks, moveId, orderTracks, ratingOf, reconcileNasTracks, removeLegacyDemo, replaceIds, type TrackOrder, restoreIds } from './lib/library'
 import { findMetadataMatch, isMissingMetadata, type MetadataMatch } from './lib/metadata'
 import { activeFilters, filterTracks, noFilters, type SongFilters } from './lib/filters'
 import { buildMoodMix, createMoodPlaylistId, moodOptions, type MoodKey } from './lib/moods'
@@ -61,20 +67,24 @@ function App({ server }: { server?: ServerConnection }) {
   })
   const [libraryLoaded, setLibraryLoaded] = useState(false)
   const [notice, setNotice] = useState('')
+  const { toasts, showToast, closeToast } = useToasts()
+  const [stopped, setStopped] = useState('')
   /** The mood mix that just started, while it can still be saved. */
   const [playingMix, setPlayingMix] = useState<{ name: string; trackIds: string[] } | null>(null)
   const [favorites, setFavorites] = useState<string[]>(() => server ? [] : readStored('musync-favorites', []))
   const [playlists, setPlaylists] = useState<Playlist[]>(() => server ? [] : readStored('musync-playlists', []))
-  const [activeNav, setActiveNav] = useState('Home')
+  // After a reload, the screen that was open comes back.
+  const [startView] = useState(() => savedView<{ nav: string; playlist: string | null; context: { kind: 'album' | 'artist'; value: string } | null; search?: string }, SearchTab>())
+  const [activeNav, setActiveNav] = useState(startView?.view.nav ?? 'Home')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStored('musync-sidebar-collapsed', false))
   const toggleSidebar = () => { setSidebarCollapsed(!sidebarCollapsed); writeStored('musync-sidebar-collapsed', !sidebarCollapsed) }
   const [songsView, setSongsView] = useState<'alphabetical' | 'lastAdded'>('alphabetical')
-  const [activePlaylist, setActivePlaylist] = useState<string | null>(null)
-  const [libraryContext, setLibraryContext] = useState<{ kind: 'album' | 'artist'; value: string } | null>(null)
+  const [activePlaylist, setActivePlaylist] = useState<string | null>(startView?.view.playlist ?? null)
+  const [libraryContext, setLibraryContext] = useState<{ kind: 'album' | 'artist'; value: string } | null>(startView?.view.context ?? null)
   /** What is typed in the search box, and the search whose results are showing. */
-  const [searchText, setSearchText] = useState('')
-  const [search, setSearch] = useState('')
-  const [searchTab, setSearchTab] = useState<SearchTab>('songs')
+  const [searchText, setSearchText] = useState(startView?.view.search ?? '')
+  const [search, setSearch] = useState(startView?.view.search ?? '')
+  const [searchTab, setSearchTab] = useState<SearchTab>(startView?.detail ?? 'songs')
   const [showQueue, setShowQueue] = useState(false)
   const [newPlaylistTrackIds, setNewPlaylistTrackIds] = useState<string[] | null>(null)
   const [deleteRequestIds, setDeleteRequestIds] = useState<string[]>([])
@@ -113,10 +123,22 @@ function App({ server }: { server?: ServerConnection }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const listening = useListening(tracks, libraryLoaded, server?.user.id)
+  const downloads = useDownloads(server?.user.id, playlists.find(isDownloads), tracks)
+  const [confirmsDownloadsOff, setConfirmsDownloadsOff] = useState(false)
+  const downloadStatus = downloads.status
+  // Offline, the whole library stays in view, but only the songs saved on this phone can play.
+  const isOffline = Boolean(downloadStatus?.offline)
+  const savedSongs = downloadStatus?.saved
+  const playableSongs = useMemo(() => isOffline ? new Set(savedSongs) : null, [isOffline, savedSongs])
+  const isUnavailable = useCallback((id: string) => Boolean(playableSongs && !playableSongs.has(id)), [playableSongs])
   const { audioRef, audioProps, ...player } = usePlayback(tracks, {
     storageKey: server ? `musync-playback-${server.user.id}` : 'musync-playback',
     onStarted: id => { listening.recordStarted(id); if (server) api.recordPlay(id, 'play').catch(() => undefined) },
     onSkipped: id => { listening.recordSkipped(id); if (server) api.recordPlay(id, 'skip').catch(() => undefined) },
+    onFailed: (track, problem, hasStopped) => { if (hasStopped) setStopped(stoppedMessage(problem)); else showToast(skippedMessage(track.title, problem)) },
+    onWorking: () => setStopped(''),
+    playable: playableSongs,
+    onUnplayable: track => showToast({ text: track ? `“${track.title}” isn’t saved on this phone, so it can’t play offline.` : 'None of these songs are saved on this phone, so they can’t play offline.', isNew: false }),
   })
   const { currentTrack, currentId, isPlaying } = player
   const { loadHistory, playCounts, playHistory } = listening
@@ -124,7 +146,11 @@ function App({ server }: { server?: ServerConnection }) {
   /** The playlists as shown, with smart ones filled in. `playlists` itself is what gets saved. */
   const filledPlaylists = useMemo(() => fillPlaylists(playlists, tracks, listeningFacts), [playlists, tracks, listeningFacts])
   /** Smart playlists fill themselves, so songs cannot be added to them. */
-  const manualPlaylists = useMemo(() => playlists.filter(playlist => !playlist.rules), [playlists])
+  const manualPlaylists = useMemo(() => downloadsFirst(playlists.filter(playlist => !playlist.rules)), [playlists])
+  useEffect(() => {
+    // Everyone with an account gets one, made the first time their library loads.
+    if (server && libraryLoaded && !playlists.some(isDownloads)) startTransition(() => setPlaylists(current => current.some(isDownloads) ? current : [{ id: DOWNLOADS_ID, name: 'Downloads', trackIds: [] }, ...current]))
+  }, [server, libraryLoaded, playlists])
   const showServerLibrary = useCallback(({ tracks: latest, personal }: { tracks: Track[]; personal: PersonalData }) => {
     // Ratings are personal, so they arrive apart from the shared song details.
     setTracks(latest.map(track => personal.ratings[track.id] ? { ...track, rating: String(personal.ratings[track.id]) } : track))
@@ -262,6 +288,12 @@ function App({ server }: { server?: ServerConnection }) {
     setSearch(view.search ?? ''); setSearchText(view.search ?? ''); setSearchTab(tab ?? 'songs')
   })
 
+  /** The Save on this phone switch, shown on the Playlists page and in the sidebar as well as in Downloads. */
+  // Outside the app the switch stays off, and a click says why instead of doing nothing.
+  const downloadsSwitch = { on: Boolean(downloads.isAvailable && downloadStatus?.on), unavailable: !downloads.isAvailable, disabled: downloads.isAvailable && (!downloadStatus || downloadStatus.offline),
+              note: !downloads.isAvailable ? 'Saving songs for listening without a connection works in the Musync Android app.' : downloadStatus?.offline ? 'You’re offline, so this can’t be changed until you reconnect.' : downloadSummary(downloadStatus, downloads.ids),
+              onChange: (on: boolean) => !downloads.isAvailable ? showToast({ text: 'Offline download is only available on mobile', isNew: false }) : on ? downloads.setOn(true) : setConfirmsDownloadsOff(true) }
+
   const cacheNasTracks = (cached: Track[]) => {
     if (!writeNasCache(cached)) setNotice('This browser is out of storage space, so your NAS song list could not be saved. Connect again after reloading.')
   }
@@ -314,8 +346,19 @@ function App({ server }: { server?: ServerConnection }) {
     setTracks(current => [...samples, ...current.filter(track => !samples.some(sample => sample.id === track.id))])
   }
 
-  const enqueueTracks = (trackIds: string[]) => {
+  const titleOf = (trackIds: string[]) => tracks.find(track => track.id === trackIds[0])?.title
+  const removeFromQueue = (ids: string[]) => {
+    const before = player.queue
+    const shown = tracksFor(ids).length
+    if (shown) showToast(removedMessage('the queue', shown, titleOf(ids)), () => player.restoreQueued(before, ids))
+    player.removeQueued(ids)
+  }
+  const addToQueue = (trackIds: string[]) => {
+    if (trackIds.length) showToast(addedMessage('the queue', player.queue, trackIds, titleOf(trackIds)))
     player.enqueue(trackIds)
+  }
+  const enqueueTracks = (trackIds: string[]) => {
+    addToQueue(trackIds)
     setSelectedTrackIds([])
     setMenuTrack(null)
   }
@@ -331,6 +374,8 @@ function App({ server }: { server?: ServerConnection }) {
   }
 
   const saveTracksToPlaylist = (playlistId: string, trackIds: string[]) => {
+    const saved = playlists.find(playlist => playlist.id === playlistId)
+    if (saved && trackIds.length) showToast(addedMessage(saved.name, saved.trackIds, trackIds, titleOf(trackIds)))
     setPlaylists(current => current.map(playlist => playlist.id === playlistId
       ? { ...playlist, trackIds: [...new Set([...playlist.trackIds, ...trackIds])] }
       : playlist))
@@ -342,6 +387,8 @@ function App({ server }: { server?: ServerConnection }) {
   }
   const removeFromPlaylist = (playlistId: string, trackIds: string[]) => {
     const removed = new Set(trackIds)
+    const before = playlists.find(playlist => playlist.id === playlistId)
+    if (before) showToast(removedMessage(before.name, trackIds.length, titleOf(trackIds)), () => setPlaylists(current => current.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: restoreIds(playlist.trackIds, before.trackIds, trackIds) } : playlist)))
     setPlaylists(current => current.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: playlist.trackIds.filter(id => !removed.has(id)) } : playlist))
     setSelectedTrackIds([])
     setMenuTrack(null)
@@ -412,6 +459,7 @@ function App({ server }: { server?: ServerConnection }) {
   }
 
   const createPlaylist = (name: string) => {
+    if (newPlaylistTrackIds?.length) showToast(addedMessage(name, [], newPlaylistTrackIds, titleOf(newPlaylistTrackIds)))
     setPlaylists(current => [...current, { id: `p${Date.now()}`, name, trackIds: newPlaylistTrackIds || [] }])
     setNewPlaylistTrackIds(null)
   }
@@ -739,6 +787,7 @@ function App({ server }: { server?: ServerConnection }) {
   const removeLabel = !server ? 'Delete' : canChangeFiles ? 'Hide or delete' : 'Hide'
   const openedPlaylist = activeNav === 'Playlist' ? filledPlaylists.find(item => item.id === activePlaylist) : undefined
   const tableProps = {
+    isUnavailable,
     favorites, currentId, isPlaying, menuTrack, playlists: manualPlaylists, playlistTarget, addToPlaylist, customColumns, sortDirection, metadataScanning, metadataScanStatus,
     sortField: trackOrder.by === 'album' ? null : sortField,
     selectedIds: selectedTrackIds,
@@ -749,8 +798,8 @@ function App({ server }: { server?: ServerConnection }) {
     onRate: rateTrack,
     onRemoveFromPlaylist: openedPlaylist && !openedPlaylist.rules ? (ids: string[]) => removeFromPlaylist(openedPlaylist.id, ids) : undefined,
     onDownload: downloadTrack,
-    onPlayNext: (id: string) => { player.playNext(id); setMenuTrack(null) },
-    onEnqueue: (id: string) => { player.enqueue([id]); setMenuTrack(null) },
+    onPlayNext: (id: string) => { player.playNext(id); showToast(playsNextMessage(titleOf([id]) ?? '')); setMenuTrack(null) },
+    onEnqueue: (id: string) => { addToQueue([id]); setMenuTrack(null) },
     onGoToAlbum: goToAlbum,
     onGoToArtist: goToArtist,
     onAddToPlaylist: (id: string | null) => { setPlaylistTarget(id); setMenuTrack(null) },
@@ -780,25 +829,28 @@ function App({ server }: { server?: ServerConnection }) {
     : libraryStatus?.error ? 'Scan problem. Open settings.' : songCount
 
   return (
-    <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${isOffline ? 'is-offline' : ''}`}>
       <audio ref={audioRef} {...audioProps}/>
-      <Sidebar collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} activeNav={activeNav} activePlaylist={activePlaylist} playlists={playlists} favoriteCount={tracksFor(favorites).length} libraryStatus={sidebarStatus} accountName={server?.user.username} onOpenSettings={openSettings} onNavigate={navigate} onOpenPlaylist={openPlaylist} onDeletePlaylist={setDeletingPlaylist} onCreatePlaylist={() => setNewPlaylistTrackIds([])} onImportPlaylist={file => void importPlaylist(file)} onExportPlaylist={exportPlaylist}/>
+      <Sidebar collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} activeNav={activeNav} activePlaylist={activePlaylist} playlists={downloadsFirst(playlists)} favoriteCount={tracksFor(favorites).length} libraryStatus={sidebarStatus} accountName={server?.user.username} onOpenSettings={openSettings} onNavigate={navigate} onOpenPlaylist={openPlaylist} onDeletePlaylist={setDeletingPlaylist} onCreatePlaylist={() => setNewPlaylistTrackIds([])} onImportPlaylist={file => void importPlaylist(file)} onExportPlaylist={exportPlaylist} downloadsSwitch={downloadsSwitch}/>
 
       <main className="main-area">
+        {isOffline && <div className="offline-banner" role="status"><WifiOff size={15}/><strong>You’re offline</strong><span className="offline-long">Only songs saved on this phone can play. Changes can’t be saved until you reconnect.</span><span className="offline-short">Only saved songs can play</span></div>}
         <TopBar accountName={server?.user.username} onOpenSettings={openSettings} isSettings={activeNav === 'Settings'} onGoHome={() => { navigate('Home'); window.scrollTo(0, 0) }} title={title} searchText={searchText} onSearchText={setSearchText} onSubmitSearch={submitSearch} artistImages={artistImages} onOpenAlbum={goToAlbum} onOpenArtist={openArtist} onPlaySong={player.playTrack} filters={filters} onFilter={changeFilters} tracks={tracks} matchCount={visibleTracks.length} onConnectNas={server ? undefined : () => setShowNas(true)} onImport={offersImport ? openImport : undefined} onChooseFolder={server && !server.user.isAdmin && server.user.profile !== null ? chooseFolder : undefined}/>
         <input ref={fileInputRef} type="file" accept="audio/*" multiple hidden onChange={event => { void importFiles(event.target.files); event.target.value = '' }} />
 
         <div className="content-scroll">
           {activeNav !== 'Now Playing' && <FilterChips filters={filters} onChange={changeFilters} onSaveAsPlaylist={showsResults ? undefined : () => setSmartDraft({ rules: { ...noRules, filters } })}/>}
-          {server && activeNav === 'Settings' ? <SettingsPage user={server.user} status={libraryStatus} hiddenCount={hiddenCount} onScan={() => api.scan().then(checkStatus)} onChangeSettings={settings => api.changeSettings(settings).then(checkStatus)} onRestoreHidden={ids => enqueue(() => ids ? api.restoreHidden(ids) : api.unhideAll()).then(refresh)} onChooseFolder={chooseFolder} onFolderUnlinked={user => userChanged(user, 'Musync no longer uses that folder.')} onOpenCleanup={() => { navigate('Cleanup'); window.scrollTo(0, 0) }} onSignOut={() => { api.signOut().then(server.onSignedOut).catch(report) }} onMessage={setNotice}/>
+          {server && activeNav === 'Settings' ? <SettingsPage downloads={downloads.isAvailable && downloadStatus ? { mobileData: downloadStatus.mobileData, onChange: downloads.setMobileData } : undefined} user={server.user} status={libraryStatus} hiddenCount={hiddenCount} onScan={() => api.scan().then(checkStatus)} onChangeSettings={settings => api.changeSettings(settings).then(checkStatus)} onRestoreHidden={ids => enqueue(() => ids ? api.restoreHidden(ids) : api.unhideAll()).then(refresh)} onChooseFolder={chooseFolder} onFolderUnlinked={user => userChanged(user, 'Musync no longer uses that folder.')} onOpenCleanup={() => { navigate('Cleanup'); window.scrollTo(0, 0) }} onSignOut={() => { api.signOut().then(server.onSignedOut).catch(report) }} onMessage={setNotice}/>
           : server && activeNav === 'Cleanup' ? <CleanupPage tracks={tracks.filter(track => !track.readOnly)} canDelete={canChangeFiles} storageKey={`musync-cleanup-fine-${server.user.id}`} scanning={metadataScanning} scanStatus={metadataScanStatus} onPlay={track => player.playTrack(track, [track])} onEdit={beginEditTrack} onFindDetails={ids => void scanMissingMetadata(ids)} onMerge={mergeDuplicates} onRename={renameAll}/>
-          : activeNav === 'Playlists' ? <PlaylistsPage playlists={filledPlaylists.map(playlist => { const songs = tracksFor(playlist.trackIds); return { playlist, count: songs.length, cover: songs[0]?.cover } })} favoriteCount={tracksFor(favorites).length} onOpenFavorites={() => navigate('Favorites')} onOpenNasLibrary={server ? undefined : () => navigate('NAS Library')} onOpen={openPlaylist} onCreate={() => setNewPlaylistTrackIds([])} onImport={file => void importPlaylist(file)} onExport={exportPlaylist} onDelete={setDeletingPlaylist}/>
-          : activeNav === 'Home' && !isSearching && tracks.length > 0 ? <Home tracks={tracks} player={player} recentTracks={listening.recentTracks} mostPlayedTracks={listening.mostPlayedTracks} category={listening.homeCategory} categoryTracks={listening.homeCategoryTracks} season={listening.activeMemorySeason?.name} moodMixes={moodMixes} measuring={libraryStatus?.tagging.measuring ?? 0} onSelectCategory={listening.selectHomeCategory} onPlayMood={playMood} onGoToAlbum={goToAlbum} onGoToArtist={goToArtist} onShowLastAdded={() => { navigate('Songs'); setSongsView('lastAdded') }} songMenu={tableProps} favorites={favorites} onFavorite={toggleFavorite}/>
+          : activeNav === 'Playlists' ? <PlaylistsPage playlists={downloadsFirst(filledPlaylists).map(playlist => { const songs = tracksFor(playlist.trackIds); return { playlist, count: songs.length, cover: songs[0]?.cover } })} favoriteCount={tracksFor(favorites).length} onOpenFavorites={() => navigate('Favorites')} onOpenNasLibrary={server ? undefined : () => navigate('NAS Library')} onOpen={openPlaylist} onCreate={() => setNewPlaylistTrackIds([])} onImport={file => void importPlaylist(file)} onExport={exportPlaylist} onDelete={setDeletingPlaylist}
+            downloadsSwitch={downloadsSwitch}/>
+          : activeNav === 'Home' && !isSearching && tracks.length > 0 ? <Home tracks={tracks} player={player} isUnavailable={isUnavailable} recentTracks={listening.recentTracks} mostPlayedTracks={listening.mostPlayedTracks} category={listening.homeCategory} categoryTracks={listening.homeCategoryTracks} season={listening.activeMemorySeason?.name} moodMixes={moodMixes} measuring={libraryStatus?.tagging.measuring ?? 0} onSelectCategory={listening.selectHomeCategory} onPlayMood={playMood} onGoToAlbum={goToAlbum} onGoToArtist={goToArtist} onShowLastAdded={() => { navigate('Songs'); setSongsView('lastAdded') }} songMenu={tableProps} favorites={favorites} onFavorite={toggleFavorite}/>
           : showsWelcome ? (libraryLoaded && (!server || libraryStatus) && <Welcome name={server?.user.username} status={libraryStatus} hiddenCount={hiddenCount} onUpload={canImport ? () => fileInputRef.current?.click() : undefined} onChooseFolder={server?.user.isAdmin ? () => setShowImport('folder') : server && server.user.profile !== null ? chooseFolder : undefined} onScan={server && canEdit ? () => api.scan().then(checkStatus).catch(report) : undefined} onConnectNas={server ? undefined : () => setShowNas(true)} onTrySamples={server ? undefined : () => void addSampleSongs()} onOpenSettings={server ? openSettings : undefined}/>) : <>
             {activeNav !== 'Now Playing' && !libraryContext && (activeNav !== 'Home' || isSearching) && <section className="page-heading">
               <div><span className="section-kicker">{activeNav === 'Favorites' ? 'THE ONES YOU LOVE' : activeNav === 'Playlist' ? 'YOUR COLLECTION' : 'EXPLORE YOUR COLLECTION'}</span><h1>{showsResults ? 'Search results' : isFiltering && activeNav === 'Home' ? 'Filtered songs' : title}</h1><p>{showsResults ? `For “${search}”${isFiltering ? ', with your filters' : ''}` : `${visibleTracks.length} ${visibleTracks.length === 1 ? 'track' : 'tracks'} ${isFiltering ? 'matching your filters' : 'in your collection'}${openedPlaylist && !openedPlaylist.rules ? ' · Drag songs to reorder' : ''}`}</p>{openedPlaylist?.rules && <p className="smart-rules"><ListFilter size={13}/> {describeRules(readRules(openedPlaylist.rules))}</p>}</div>
-              <div className="heading-actions">{openedPlaylist && <>{openedPlaylist.rules ? <button className="icon-button" onClick={() => setSmartDraft({ id: openedPlaylist.id, name: openedPlaylist.name, rules: readRules(openedPlaylist.rules) })} aria-label="Edit smart playlist" title="Edit smart playlist"><Pencil size={15}/></button> : <button className="icon-button" onClick={() => setRenamingPlaylist(openedPlaylist)} aria-label="Rename playlist" title="Rename playlist"><Pencil size={15}/></button>}<button className="icon-button" onClick={() => setDeletingPlaylist(openedPlaylist)} aria-label="Delete playlist" title="Delete playlist"><Trash2 size={15}/></button></>}{activeNav === 'Songs' && !libraryContext && <div className="songs-view-toggle" role="group" aria-label="Song sort order"><button className={songsView === 'alphabetical' ? 'active' : ''} aria-pressed={songsView === 'alphabetical'} onClick={() => { setSongsView('alphabetical'); setSortField('title'); setSortDirection('asc') }}>Alphabetical</button><button className={songsView === 'lastAdded' ? 'active' : ''} aria-pressed={songsView === 'lastAdded'} onClick={() => setSongsView('lastAdded')}>Last added</button></div>}{(!showsResults || (searchTab === 'songs' && visibleTracks.length > 0)) && <><button title="Shuffle" aria-label="Shuffle" className="secondary-button shuffle-all" onClick={() => player.shuffleAll(visibleTracks)}><Shuffle size={14}/> Shuffle</button><button title="Play all" aria-label="Play all" className="primary-button compact" onClick={() => player.playAll(visibleTracks)}><Play size={15} fill="currentColor"/> Play all</button></>}</div>
+              <div className="heading-actions">{openedPlaylist && <>{openedPlaylist.rules ? <button className="icon-button" onClick={() => setSmartDraft({ id: openedPlaylist.id, name: openedPlaylist.name, rules: readRules(openedPlaylist.rules) })} aria-label="Edit smart playlist" title="Edit smart playlist"><Pencil size={15}/></button> : !isDownloads(openedPlaylist) && <button className="icon-button" onClick={() => setRenamingPlaylist(openedPlaylist)} aria-label="Rename playlist" title="Rename playlist"><Pencil size={15}/></button>}{server && !isDownloads(openedPlaylist) && visibleTracks.length > 0 && <button className="icon-button" onClick={() => saveTracksToPlaylist(DOWNLOADS_ID, visibleTracks.map(track => track.id))} aria-label="Add all to Downloads" title="Add all to Downloads"><ArrowDownToLine size={15}/></button>}{!isDownloads(openedPlaylist) && <button className="icon-button" onClick={() => setDeletingPlaylist(openedPlaylist)} aria-label="Delete playlist" title="Delete playlist"><Trash2 size={15}/></button>}</>}{activeNav === 'Songs' && !libraryContext && <div className="songs-view-toggle" role="group" aria-label="Song sort order"><button className={songsView === 'alphabetical' ? 'active' : ''} aria-pressed={songsView === 'alphabetical'} onClick={() => { setSongsView('alphabetical'); setSortField('title'); setSortDirection('asc') }}>Alphabetical</button><button className={songsView === 'lastAdded' ? 'active' : ''} aria-pressed={songsView === 'lastAdded'} onClick={() => setSongsView('lastAdded')}>Last added</button></div>}{(!showsResults || (searchTab === 'songs' && visibleTracks.length > 0)) && <><button title="Shuffle" aria-label="Shuffle" className="secondary-button shuffle-all" onClick={() => player.shuffleAll(visibleTracks)}><Shuffle size={14}/> Shuffle</button><button title="Play all" aria-label="Play all" className="primary-button compact" onClick={() => player.playAll(visibleTracks)}><Play size={15} fill="currentColor"/> Play all</button></>}</div>
             </section>}
+            {isDownloads(openedPlaylist) && !showsResults && <DownloadsBar status={downloadStatus} isAvailable={downloads.isAvailable} ids={downloads.ids} onSwitch={on => on ? downloads.setOn(true) : setConfirmsDownloadsOff(true)}/>}
             {activeNav === 'Now Playing' && currentTrack ? <NowPlaying player={player} currentTrack={currentTrack} isFavorite={favorites.includes(currentTrack.id)} onFavorite={toggleFavorite} onGoToAlbum={goToAlbum} onGoToArtist={goToArtist} onRate={rateTrack} playlists={manualPlaylists} onDownload={downloadTrack} onSaveToPlaylist={(playlistId, trackId) => saveTracksToPlaylist(playlistId, [trackId])} onCreatePlaylist={id => createPlaylistForTracks([id])} loadLyrics={server ? loadLyrics : undefined} onSaveLyrics={canEditTrack(currentTrack) ? (track, lyrics) => applyChanges([track], { lyrics }) : undefined} onEdit={canEditTrack(currentTrack) ? beginEditTrack : undefined}/>
             : libraryContext?.kind === 'album' && filteredTracks[0] ? <><section className="detail-banner album-detail"><div className="detail-album-art-wrap"><img className="detail-artwork" src={filteredTracks[0].cover} alt={`${libraryContext.value} album cover`}/>{filteredTracks.some(canEditTrack) && <button className="detail-image-edit" onClick={() => setEditingAlbum(filteredTracks[0])}><Pencil size={14}/> Edit artwork</button>}</div><div className="detail-copy"><span className="section-kicker">ALBUM</span><h1 title={libraryContext.value}>{libraryContext.value}</h1><button className="detail-link" onClick={() => goToArtist(filteredTracks[0])}>{filteredTracks[0].artist}</button><p>{filteredTracks.length} {filteredTracks.length === 1 ? 'song' : 'songs'}{filteredTracks[0].year ? ` · ${filteredTracks[0].year}` : ''}</p></div><div className="detail-play-actions"><button title="Shuffle" aria-label="Shuffle" className="secondary-button compact" onClick={() => player.shuffleAll(visibleTracks)}><Shuffle size={14}/> Shuffle</button><button title="Play album" aria-label="Play album" className="primary-button compact" onClick={() => player.playAll(visibleTracks)}><Play size={15} fill="currentColor"/> Play album</button></div></section><TrackTable tracks={visibleTracks} {...tableProps} onPlay={track => player.playTrack(track, visibleTracks)}/></>
             : libraryContext?.kind === 'artist' ? <><section className="detail-banner artist-detail"><div className="detail-artist-photo">{artistImages[libraryContext.value] ? <img src={artistImages[libraryContext.value].url} alt={libraryContext.value}/> : <span>{libraryContext.value.slice(0, 1).toUpperCase()}</span>}<button className="detail-image-edit" onClick={() => setEditingArtist(libraryContext.value)}><Pencil size={14}/> Edit image</button></div><div className="detail-copy"><span className="section-kicker">ARTIST</span><h1 title={libraryContext.value}>{libraryContext.value}</h1><p>{filteredTracks.length} {filteredTracks.length === 1 ? 'song' : 'songs'} in your collection</p>{artistImages[libraryContext.value]?.pageTitle && !artistImages[libraryContext.value]?.custom && <a className="artist-source" href={`https://en.wikipedia.org/wiki/${encodeURIComponent(artistImages[libraryContext.value].pageTitle!.replaceAll(' ', '_'))}`} target="_blank" rel="noreferrer">Image source: Wikipedia</a>}</div><div className="detail-play-actions"><button title="Shuffle" aria-label="Shuffle" className="secondary-button compact" onClick={() => player.shuffleAll(visibleTracks)}><Shuffle size={14}/> Shuffle</button><button title="Play artist" aria-label="Play artist" className="primary-button compact" onClick={() => player.playAll(visibleTracks)}><Play size={15} fill="currentColor"/> Play artist</button></div></section><TrackTable tracks={visibleTracks} {...tableProps} onPlay={track => player.playTrack(track, visibleTracks)}/></>
@@ -813,20 +865,23 @@ function App({ server }: { server?: ServerConnection }) {
             </>
             : activeNav === 'Albums' && !isSearching ? <AlbumGrid albums={uniqueAlbums} onOpen={goToAlbum}/>
             : activeNav === 'Artists' && !isSearching ? <ArtistGrid artists={uniqueArtists} images={artistImages} trackCounts={trackCounts} onOpen={openArtist}/>
-            : activeNav !== 'Now Playing' && <TrackTable tracks={visibleTracks} {...tableProps} onPlay={track => player.playTrack(track, visibleTracks)} preserveOrder={Boolean(openedPlaylist && !openedPlaylist.rules)} fixedOrder={Boolean(openedPlaylist?.rules)} onReorder={(sourceId, targetId, placeAfter) => { if (activePlaylist) reorderPlaylistTracks(activePlaylist, sourceId, targetId, placeAfter) }}/>}
-            {libraryLoaded && visibleTracks.length === 0 && activeNav !== 'Now Playing' && !showsResults && <div className="empty-state"><div className="empty-icon"><Music2 size={25}/></div><h3>{isSearching ? 'No matching songs' : openedPlaylist?.rules ? 'No songs fit right now' : 'Nothing here just yet'}</h3><p>{isSearching ? isFiltering ? 'Try removing a filter.' : 'Try another search.' : openedPlaylist?.rules ? 'Songs appear here by themselves once they match the rules. Use the pencil to change them.' : server && !tracks.length ? libraryStatus?.scanning ? 'Musync is scanning your music folder. Songs will appear as they are found.' : libraryStatus?.error || 'No songs were found in your music folder.' : canImport ? 'Import some music to get started.' : 'Try another search.'}</p>{isFiltering && <button className="secondary-button" onClick={() => changeFilters(noFilters)}>Clear filters</button>}{offersImport && !isSearching && !openedPlaylist?.rules && <button className="secondary-button" onClick={openImport}><Upload size={15}/> Import music</button>}{!server && !tracks.length && <button className="secondary-button" onClick={() => void addSampleSongs()}>Try sample songs</button>}</div>}
+            : activeNav !== 'Now Playing' && <TrackTable tracks={visibleTracks} {...tableProps} onPlay={track => player.playTrack(track, visibleTracks)} preserveOrder={Boolean(openedPlaylist && !openedPlaylist.rules)} downloadMark={isDownloads(openedPlaylist) && downloadStatus?.on ? (id: string) => markFor(downloadStatus, id) : undefined} fixedOrder={Boolean(openedPlaylist?.rules)} onReorder={(sourceId, targetId, placeAfter) => { if (activePlaylist) reorderPlaylistTracks(activePlaylist, sourceId, targetId, placeAfter) }}/>}
+            {libraryLoaded && visibleTracks.length === 0 && activeNav !== 'Now Playing' && !showsResults && <div className="empty-state"><div className="empty-icon"><Music2 size={25}/></div><h3>{isSearching ? 'No matching songs' : openedPlaylist?.rules ? 'No songs fit right now' : 'Nothing here just yet'}</h3><p>{isSearching ? isFiltering ? 'Try removing a filter.' : 'Try another search.' : openedPlaylist?.rules ? 'Songs appear here by themselves once they match the rules. Use the pencil to change them.' : isDownloads(openedPlaylist) ? 'Save songs here from their menu, or open a playlist and choose Add all to Downloads.' : server && !tracks.length ? libraryStatus?.scanning ? 'Musync is scanning your music folder. Songs will appear as they are found.' : libraryStatus?.error || 'No songs were found in your music folder.' : canImport ? 'Import some music to get started.' : 'Try another search.'}</p>{isFiltering && <button className="secondary-button" onClick={() => changeFilters(noFilters)}>Clear filters</button>}{offersImport && !isSearching && !openedPlaylist?.rules && <button className="secondary-button" onClick={openImport}><Upload size={15}/> Import music</button>}{!server && !tracks.length && <button className="secondary-button" onClick={() => void addSampleSongs()}>Try sample songs</button>}</div>}
           </>}
         </div>
       </main>
 
-      {showQueue && <QueuePanel player={player} tracks={tracks} onClose={() => setShowQueue(false)}/>}
+      {showQueue && <QueuePanel player={player} tracks={tracks} onRemove={removeFromQueue} onClose={() => setShowQueue(false)}/>}
       <PlayerBar player={player} isFull={activeNav === 'Now Playing'} isFavorite={favorites.includes(currentId)} playlists={manualPlaylists} showQueue={showQueue} onToggleQueue={() => setShowQueue(!showQueue)} onOpenNowPlaying={() => navigate('Now Playing')} onFavorite={toggleFavorite} onDownload={downloadTrack} onSaveToPlaylist={(playlistId, trackId) => saveTracksToPlaylist(playlistId, [trackId])} onCreatePlaylist={id => createPlaylistForTracks([id])} onGoToAlbum={goToAlbum} onGoToArtist={goToArtist} onEdit={canEditTrack(currentTrack) ? beginEditTrack : undefined} onRemove={id => requestRemoveTracks([id])} removeLabel={currentTrack?.readOnly ? 'Hide' : removeLabel}/>
 
-      {playingMix && !notice && <div className="app-notice" role="status"><span>Playing {playingMix.name}, {playingMix.trackIds.length} {playingMix.trackIds.length === 1 ? 'song' : 'songs'}</span><button className="notice-action" onClick={() => saveMix(playingMix)}>Save as playlist</button><button className="icon-button tiny" onClick={() => setPlayingMix(null)} aria-label="Dismiss message" title="Dismiss message"><X size={15}/></button></div>}
+      {playingMix && !notice && !stopped && <div className="app-notice" role="status"><span>Playing {playingMix.name}, {playingMix.trackIds.length} {playingMix.trackIds.length === 1 ? 'song' : 'songs'}</span><button className="notice-action" onClick={() => saveMix(playingMix)}>Save as playlist</button><button className="icon-button tiny" onClick={() => setPlayingMix(null)} aria-label="Dismiss message" title="Dismiss message"><X size={15}/></button></div>}
       {notice && <div className="app-notice" role="status"><span>{notice}</span><button className="icon-button tiny" onClick={() => setNotice('')} aria-label="Dismiss message" title="Dismiss message"><X size={15}/></button></div>}
+      <Toasts toasts={toasts} onClose={closeToast}/>
+      {stopped && !notice && <div className="app-notice" role="alert"><span>{stopped}</span><button className="icon-button tiny" onClick={() => setStopped('')} aria-label="Dismiss message" title="Dismiss message"><X size={15}/></button></div>}
       {newPlaylistTrackIds && <PlaylistNameModal onClose={() => setNewPlaylistTrackIds(null)} onSave={createPlaylist} onMakeSmart={newPlaylistTrackIds.length ? undefined : () => { setNewPlaylistTrackIds(null); setSmartDraft({ rules: noRules }) }}/>}
       {smartDraft && <SmartPlaylistModal name={smartDraft.name} rules={smartDraft.rules} tracks={tracks} listening={listeningFacts} onClose={() => setSmartDraft(null)} onSave={saveSmartPlaylist}/>}
       {renamingPlaylist && <PlaylistNameModal currentName={renamingPlaylist.name} onClose={() => setRenamingPlaylist(null)} onSave={name => { setPlaylists(current => current.map(playlist => playlist.id === renamingPlaylist.id ? { ...playlist, name } : playlist)); setRenamingPlaylist(null) }}/>}
+      {confirmsDownloadsOff && <ConfirmModal title="Stop saving songs on this phone?" action="Turn off" onClose={() => setConfirmsDownloadsOff(false)} onConfirm={() => { downloads.setOn(false); setConfirmsDownloadsOff(false) }}><p className="modal-description">{downloadStatus?.bytes ? `This deletes the ${formatSize(downloadStatus.bytes)} of songs saved here` : 'This deletes the songs saved here'}, so they won’t play without a connection. They stay in your Downloads playlist, and turning this back on saves them again.</p></ConfirmModal>}
       {deletingPlaylist && <ConfirmModal title={`Delete “${deletingPlaylist.name}”?`} action={<><Trash2 size={15}/>Delete playlist</>} onClose={() => setDeletingPlaylist(null)} onConfirm={() => { setPlaylists(current => current.filter(playlist => playlist.id !== deletingPlaylist.id)); setDeletingPlaylist(null); if (activeNav === 'Playlist' && activePlaylist === deletingPlaylist.id) navigate(isPhoneSize() ? 'Playlists' : 'Home') }}><p className="delete-confirm-copy">{deletingPlaylist.rules ? 'Only its rules are deleted. Every song stays in your library.' : <>It has {tracksFor(deletingPlaylist.trackIds).length} {tracksFor(deletingPlaylist.trackIds).length === 1 ? 'song, which stays' : 'songs, which stay'} in your library. The playlist itself cannot be brought back.</>}</p></ConfirmModal>}
       {deleteRequestIds.length > 0 && <DeleteSongsModal tracks={tracksFor(deleteRequestIds)} choices={!server ? ['delete'] : canChangeFiles && tracksFor(deleteRequestIds).every(canEditTrack) ? ['hide', 'delete'] : ['hide']} deletesFiles={Boolean(server)} note={server && canChangeFiles && tracksFor(deleteRequestIds).some(track => track.readOnly) ? 'Songs from the shared library can only be hidden, not deleted.' : server && canEdit && !canChangeFiles ? 'Deleting files is off because Musync can only read your music folder.' : !server && nasApiBaseUrl.trim() && tracksFor(deleteRequestIds).some(track => track.source === 'nas') ? 'Files on your connected NAS are deleted too.' : undefined} onClose={() => setDeleteRequestIds([])} onConfirm={confirmRemoval}/>}
       {server && choosingFolder && <MyFolderModal user={server.user} isFirstTime={choosingFolder === 'first'} onClose={closeFolderChoice} onLinked={user => { closeFolderChoice(); userChanged(user, 'Your folder is linked. Songs appear as Musync finds them.') }}/>}
